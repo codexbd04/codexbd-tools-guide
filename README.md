@@ -1,12 +1,8 @@
 # CodexBD Tools Guide (`codexbd-tools-guide`)
 
-An interactive Termux terminal guide featuring a rotating 3D globe and the **Codex BD Tools Details** overview (`01`–`12`), showing how each security and network tool works in an animated dialog.
+An interactive Termux terminal guide featuring a rotating 3D globe and the **Codex BD Tools Details** overview (`01`–`12`), showing how each tool works in a centered animated dialog with a left-aligned `CodeX㉿BD` prompt.
 
-## What This Guide Shows
-- How each listed tool (`01`–`12`) functions and what role it serves
-- Animated dialog explanations with responsible & ethical usage rules
-- Rotating 3D globe UI with a clean left-aligned `CodeX㉿BD` prompt
+## One-Command Run in Termux
 
-## How to Run
 ```bash
-python codex_suite.py
+pkg install -y git python && git clone [https://github.com/codexbd04/codexbd-tools-guide.git](https://github.com/codexbd04/codexbd-tools-guide.git) && cd codexbd-tools-guide && python codex_suite.py
