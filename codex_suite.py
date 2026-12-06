@@ -1,0 +1,490 @@
+import math
+import os
+import select
+import sys
+import termios
+import time
+import tty
+
+# ANSI Colors
+R = "\033[0m"
+B = "\033[1m"
+CYAN = "\033[38;5;51m"
+BLUE = "\033[38;5;33m"
+DBLUE = "\033[38;5;18m"
+GREEN = "\033[38;5;46m"
+NEON = "\033[38;5;120m"
+DGREEN = "\033[38;5;22m"
+YELLOW = "\033[38;5;226m"
+GOLD = "\033[38;5;214m"
+RED = "\033[38;5;196m"
+PURPLE = "\033[38;5;141m"
+WHITE = "\033[38;5;255m"
+GRAY = "\033[38;5;244m"
+
+RAW_MAP = [
+    "          .::::::.               .::::.                 .::::::::::::::::.   ",
+    "       .::::::::::::.         .::::::::::.         .::::::::::::::::::::::. ",
+    "     .:::::::::::::::.      .::::::::::::.      .::::::::::::::::::::::::::",
+    "    .::::::::::::::::::      '::::::::::::'     .:::::::::::::::::::::::::::",
+    "    ::::::::::::::::::'        '::::::::'       ::::::::::::::::::::::::::::",
+    "     '::::::::::::::::           '::::'         '::::::::::::::::::::::::::'",
+    "       '::::::::::::'            .::::.           '::::::::::::::::::::::'  ",
+    "         '::::::::'            .::::::::.            ':::::::::::::::::'    ",
+    "           '::::'             .::::::::::.              '::::::::::::'      ",
+    "            .::.              ::::::::::::                '::::::::'        ",
+    "          .::::.              '::::::::::'                  ':::::'         ",
+    "         .::::::.              '::::::::'                     '::'          ",
+    "         ::::::::                '::::'                 .::::::.            ",
+    "         '::::::'                 '::'                .::::::::::.          ",
+    "          '::::'                                      ::::::::::::          ",
+    "            '::'                                      '::::::::::'          ",
+    "                                                        '::::::::'            ",
+    "                                                          ':::::'             ",
+    "                                                            '::'              ",
+]
+MAP_W = max(len(r) for r in RAW_MAP)
+WORLD_MAP = [r.ljust(MAP_W) for r in RAW_MAP]
+
+# 12 real tools: (menu_name, badge, explanation_lines)
+TOOLS_LIST = [
+    (
+        "Nmap",
+        "NETWORK SCANNER",
+        [
+            "Discovers active hosts and open ports across target networks.",
+            "Identifies running services, versions, and operating systems.",
+            "Use strictly on authorized targets and permitted test labs.",
+        ],
+    ),
+    (
+        "SQLMap",
+        "SQL INJECTION AUDIT",
+        [
+            "Tests web application parameters for SQL injection weaknesses.",
+            "Helps security teams detect and patch database query flaws.",
+            "Only run against systems you own or have permission to test.",
+        ],
+    ),
+    (
+        "Hydra",
+        "AUTH SECURITY AUDIT",
+        [
+            "Audits authentication endpoints against weak credential policies.",
+            "Supports protocols such as SSH, FTP, HTTP, and more.",
+            "Intended for authorized security testing and password hardening.",
+        ],
+    ),
+    (
+        "Nikto",
+        "WEB SERVER AUDIT",
+        [
+            "Scans web servers for outdated software, risky files, and headers.",
+            "Highlights server misconfigurations for defensive remediation.",
+            "Use only on permitted lab or authorized environments.",
+        ],
+    ),
+    (
+        "Gobuster",
+        "PATH & DNS FINDER",
+        [
+            "Enumerates hidden web directories, files, and DNS subdomains.",
+            "Helps map exposed endpoints during authorized assessments.",
+            "Do not probe targets without explicit authorization.",
+        ],
+    ),
+    (
+        "Sherlock",
+        "PUBLIC OSINT TOOL",
+        [
+            "Checks public username presence across social platforms.",
+            "Supports open-source intelligence and brand monitoring.",
+            "Follow privacy rules and platform terms of service.",
+        ],
+    ),
+    (
+        "Whois",
+        "DOMAIN & IP LOOKUP",
+        [
+            "Retrieves domain registration, nameserver, and ASN ownership info.",
+            "Useful for passive reconnaissance and infrastructure checks.",
+            "Use responsibly for lawful verification and research.",
+        ],
+    ),
+    (
+        "Netcat",
+        "TCP/UDP SOCKET TOOL",
+        [
+            "Reads and writes data across TCP and UDP network sockets.",
+            "Helpful for port connectivity checks and service banner testing.",
+            "Use only within authorized network boundaries.",
+        ],
+    ),
+    (
+        "Tshark",
+        "PACKET ANALYZER",
+        [
+            "Captures and inspects live network traffic from the command line.",
+            "Assists in protocol troubleshooting and traffic analysis.",
+            "Capture packets only on networks you are authorized to monitor.",
+        ],
+    ),
+    (
+        "Aircrack",
+        "WIFI SECURITY AUDIT",
+        [
+            "Analyzes wireless captures and audits WPA/WPA2 security strength.",
+            "Helps verify strong wireless keys and defensive protection.",
+            "Test exclusively on your own wireless network.",
+        ],
+    ),
+    (
+        "Metasploit",
+        "EXPLOIT RESEARCH",
+        [
+            "Validates security vulnerabilities inside controlled test labs.",
+            "Supports penetration testing workflows and patch verification.",
+            "Strictly for authorized security research and lab practice.",
+        ],
+    ),
+    (
+        "Curl",
+        "HTTP & API PROBE",
+        [
+            "Sends HTTP/HTTPS requests and inspects headers and responses.",
+            "Essential for API testing, web debugging, and uptime checks.",
+            "Follow ethical and lawful security practices at all times.",
+        ],
+    ),
+]
+
+
+def wrap_words(text, width):
+    words = text.split()
+    lines = []
+    cur = ""
+    for w in words:
+        w_part = w[:width]
+        if not cur:
+            cur = w_part
+        elif len(cur) + 1 + len(w_part) <= width:
+            cur += " " + w_part
+        else:
+            lines.append(cur)
+            cur = w_part
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def get_term_size():
+    try:
+        sz = os.get_terminal_size()
+        return max(38, sz.columns), max(24, sz.lines)
+    except Exception:
+        return 42, 32
+
+
+def safe_inner_width(cols, desired=38):
+    return min(desired, max(24, cols - 4))
+
+
+def render_round_earth(angle, cols):
+    """Round 3D globe centered horizontally without right-edge clipping."""
+    rad = min(6.6, max(4.5, (cols - 8) / 4.2))
+    aspect = 2.0
+    half_w = int(math.ceil(rad * aspect))
+    half_h = int(math.ceil(rad))
+
+    lx, ly, lz = -0.58, -0.35, 0.78
+    mh = len(WORLD_MAP)
+    mw = MAP_W
+    rows = []
+
+    for y in range(-half_h, half_h + 1):
+        line_buf = []
+        for x in range(-half_w, half_w + 1):
+            nx = x / (rad * aspect)
+            ny = y / rad
+            r2 = nx * nx + ny * ny
+
+            if r2 <= 1.0:
+                nz = math.sqrt(max(0.0, 1.0 - r2))
+                light = max(0.15, nx * lx + ny * ly + nz * lz)
+
+                lat = math.asin(max(-1.0, min(1.0, ny)))
+                lon = math.atan2(nx, nz) + angle
+
+                u = (lon / (2.0 * math.pi)) % 1.0
+                v = max(0.0, min(0.999999, (lat / math.pi) + 0.5))
+
+                mx = int(u * mw) % mw
+                my = int(v * mh) % mh
+                ch_src = WORLD_MAP[my][mx]
+
+                if ch_src != " ":
+                    ch = "@" if light > 0.68 else ("#" if light > 0.36 else "+")
+                    col = (
+                        NEON
+                        if light > 0.72
+                        else (GREEN if light > 0.40 else DGREEN)
+                    )
+                else:
+                    ch = "~" if (x + y) % 4 == 0 else "."
+                    col = (
+                        CYAN
+                        if light > 0.65
+                        else (BLUE if light > 0.35 else DBLUE)
+                    )
+                line_buf.append((ch, f"{col}{ch}{R}"))
+            else:
+                line_buf.append((" ", " "))
+
+        non_empty = [i for i, c in enumerate(line_buf) if c[0] != " "]
+        if not non_empty:
+            rows.append("")
+            continue
+        li, ri = non_empty[0], non_empty[-1] + 1
+        trimmed_plain = "".join(c[0] for c in line_buf[li:ri])
+        trimmed_col = "".join(c[1] for c in line_buf[li:ri])
+        pad = max(0, (cols - len(trimmed_plain)) // 2)
+        rows.append((" " * pad) + trimmed_col)
+
+    return rows
+
+
+def build_stylish_tools_box(cols):
+    """Exact-fit cut-corner box with 'Codex BD Tools Details' and 12 tools."""
+    inner_w = safe_inner_width(cols, desired=38)
+    lm = " " * max(0, (cols - (inner_w + 4)) // 2)
+
+    def row_box(col_text, plain_text):
+        p = plain_text[:inner_w]
+        pad = max(0, inner_w - len(p))
+        return f"{lm}{CYAN}│{R} {col_text}{' ' * pad} {CYAN}│{R}"
+
+    bar = "═" * (inner_w + 2)
+    top_cut = f"{lm}{PURPLE}{B}┌─/{'─' * (inner_w - 2)}\\─┐{R}"
+    hdr_plain = "Codex BD Tools Details"[: max(10, inner_w - 4)]
+    hdr_col = (
+        f"{GOLD}★{R} {GREEN}{B}{hdr_plain.center(inner_w - 4)}{R} {GOLD}★{R}"
+    )
+
+    out = [
+        top_cut,
+        row_box(hdr_col, f"* {hdr_plain.center(inner_w - 4)} *"),
+        f"{lm}{PURPLE}╞{bar}╡{R}",
+    ]
+
+    col_slot = max(7, (inner_w - 3) // 2)
+    name_w = max(4, col_slot - 5)
+
+    for r in range(6):
+        li = r
+        ri = r + 6
+        ln = f"{li + 1:02d}"
+        lt = TOOLS_LIST[li][0][:name_w]
+        rn = f"{ri + 1:02d}"
+        rt = TOOLS_LIST[ri][0][:name_w]
+
+        left_p = f"[{ln}] {lt:<{name_w}}"
+        right_p = f"[{rn}] {rt:<{name_w}}"
+        plain = f"{left_p}   {right_p}"
+        col = (
+            f"{YELLOW}[{ln}]{R} {WHITE}{B}{lt:<{name_w}}{R}   "
+            f"{YELLOW}[{rn}]{R} {NEON}{B}{rt:<{name_w}}{R}"
+        )
+        out.append(row_box(col, plain))
+
+    out.append(f"{lm}{PURPLE}╞{bar}╡{R}")
+    act_plain = "01-12 Role | clear | 00 Exit"
+    act_col = (
+        f"{GOLD}01-12{R} {WHITE}Role{R} {GRAY}|{R} "
+        f"{CYAN}clear{R} {GRAY}|{R} {RED}00{R} {WHITE}Exit{R}"
+    )
+    out.append(row_box(act_col, act_plain))
+
+    foot_plain = "CodeX BD • Khokon Talukdar"
+    foot_col = f"{GRAY}{foot_plain[:inner_w].center(inner_w)}{R}"
+    out.append(row_box(foot_col, foot_plain[:inner_w].center(inner_w)))
+    out.append(f"{lm}{PURPLE}{B}└─\\{'─' * (inner_w - 2)}/─┘{R}")
+    return out
+
+
+def show_centered_animated_dialog(tool_idx, cols, lines):
+    """Exact horizontal + vertical centered dialog with clean borders & typing animation."""
+    name, badge, desc_lines = TOOLS_LIST[tool_idx]
+    inner_w = safe_inner_width(cols, desired=38)
+    lm = " " * max(0, (cols - (inner_w + 4)) // 2)
+
+    def d_row(col_text, plain_text):
+        p = plain_text[:inner_w]
+        pad = max(0, inner_w - len(p))
+        return f"{lm}{GREEN}║{R} {col_text}{' ' * pad} {GREEN}║{R}"
+
+    full_msg = " ".join(desc_lines)
+    wrapped_full = wrap_words(full_msg, max(16, inner_w - 2))
+    total_chars = sum(len(x) for x in wrapped_full)
+    step_size = max(4, total_chars // 22)
+    steps = list(range(step_size, total_chars + 1, step_size)) + [total_chars]
+
+    bar = "═" * (inner_w + 2)
+    top_title = f"#{tool_idx + 1:02d} {name.upper()}"[: max(6, inner_w - 6)]
+    eth_p = "ETHICAL & AUTHORIZED USE ONLY"[:inner_w]
+    bot_tag = "CODEX-BD INFO"[: max(6, inner_w - 6)]
+
+    for pos in steps:
+        rem = pos
+        shown_lines = []
+        active_idx = 0
+        for i, w_ln in enumerate(wrapped_full):
+            if rem >= len(w_ln):
+                shown_lines.append(w_ln)
+                rem -= len(w_ln)
+            elif rem > 0:
+                shown_lines.append(w_ln[:rem])
+                active_idx = i
+                rem = 0
+                break
+            else:
+                shown_lines.append("")
+        while len(shown_lines) < len(wrapped_full):
+            shown_lines.append("")
+
+        dialog_lines = [
+            f"{lm}{GREEN}{B}╔══[ {GOLD}{top_title} {GREEN}]══╗{R}",
+            d_row(
+                f"{CYAN}{B}{badge[:inner_w].center(inner_w)}{R}",
+                badge[:inner_w].center(inner_w),
+            ),
+            f"{lm}{GREEN}╟{bar}╢{R}",
+        ]
+
+        for i, s_ln in enumerate(shown_lines):
+            has_cur = pos < total_chars and i == active_idx
+            cur_sym = "▌" if has_cur else ""
+            max_txt = max(0, inner_w - (1 if has_cur else 0))
+            txt_part = s_ln[:max_txt]
+            plain_part = txt_part + cur_sym
+            col_part = (
+                f"{NEON}{B}{txt_part}{R}"
+                + (f"{YELLOW}{cur_sym}{R}" if has_cur else "")
+            )
+            dialog_lines.append(d_row(col_part, plain_part))
+
+        dialog_lines.append(f"{lm}{GREEN}╟{bar}╢{R}")
+        dialog_lines.append(
+            d_row(f"{RED}{B}{eth_p.center(inner_w)}{R}", eth_p.center(inner_w))
+        )
+        dialog_lines.append(f"{lm}{GREEN}{B}╚══[ {PURPLE}{bot_tag} {GREEN}]══╝{R}")
+        footer_hint = f"{lm}{YELLOW}[*] Press Enter to close...{R}"
+
+        top_pad = max(1, (lines - (len(dialog_lines) + 2)) // 2)
+        sys.stdout.write("\033[3J\033[2J\033[H")
+        sys.stdout.write("\n" * top_pad)
+        sys.stdout.write("\n".join(dialog_lines))
+        sys.stdout.write(f"\n\n{footer_hint}")
+        sys.stdout.flush()
+        time.sleep(0.025)
+
+
+def get_left_shell_prompt(typed_buffer=""):
+    return (
+        f"\n{BLUE}┌──({B}{CYAN}CodeX{R}{BLUE}㉿{B}{GREEN}BD{R}{BLUE})"
+        f"-[{WHITE}~/Tools{R}{BLUE}]\n"
+        f"└─{B}{YELLOW}⚡{CYAN}❯{GREEN}❯{R} {typed_buffer}"
+    )
+
+
+def render_dashboard(angle, typed_buffer="", full_clear=False):
+    cols, lines = get_term_size()
+    if full_clear:
+        sys.stdout.write("\033[3J\033[2J\033[H")
+    else:
+        sys.stdout.write("\033[H")
+
+    earth_rows = render_round_earth(angle, cols)
+    box_rows = build_stylish_tools_box(cols)
+    content_block = earth_rows + [""] + box_rows
+
+    usable_lines = max(20, lines - 5)
+    top_offset = max(0, (usable_lines - len(content_block)) // 2)
+
+    out = ["\033[2K" for _ in range(top_offset)]
+    for c_line in content_block:
+        out.append("\033[2K" + c_line)
+
+    for _ in range(5):
+        out.append("\033[2K")
+
+    sys.stdout.write("\n".join(out))
+    sys.stdout.write(get_left_shell_prompt(typed_buffer))
+    sys.stdout.flush()
+
+
+def main():
+    fd = sys.stdin.fileno()
+    old_settings = termios.tcgetattr(fd)
+    angle = 0.0
+    typed_buffer = ""
+    last_size = os.get_terminal_size()
+
+    try:
+        tty.setcbreak(fd)
+        render_dashboard(angle, typed_buffer, full_clear=True)
+
+        while True:
+            cur_size = os.get_terminal_size()
+            resized = cur_size != last_size
+            if resized:
+                last_size = cur_size
+
+            rlist, _, _ = select.select([sys.stdin], [], [], 0.11)
+            if rlist:
+                ch = sys.stdin.read(1)
+                if ch in ("\n", "\r"):
+                    cmd = typed_buffer.strip().lower()
+                    typed_buffer = ""
+                    cols, lines = get_term_size()
+
+                    if cmd in ["00", "exit", "quit"]:
+                        print(f"\n  {RED}[!] Exiting CodeX㉿BD Shell...{R}")
+                        break
+
+                    elif cmd.isdigit() and 1 <= int(cmd) <= len(TOOLS_LIST):
+                        idx = int(cmd) - 1
+                        termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+                        show_centered_animated_dialog(idx, cols, lines)
+                        input()
+                        tty.setcbreak(fd)
+                        last_size = os.get_terminal_size()
+                        render_dashboard(angle, "", full_clear=True)
+
+                    elif cmd == "clear":
+                        render_dashboard(angle, "", full_clear=True)
+
+                    elif cmd != "":
+                        render_dashboard(angle, "", full_clear=True)
+
+                    else:
+                        render_dashboard(angle, "", full_clear=True)
+
+                elif ch in ("\x7f", "\b"):
+                    typed_buffer = typed_buffer[:-1]
+                    render_dashboard(angle, typed_buffer, full_clear=resized)
+                else:
+                    typed_buffer += ch
+                    sys.stdout.write(ch)
+                    sys.stdout.flush()
+            else:
+                angle += 0.11
+                render_dashboard(angle, typed_buffer, full_clear=resized)
+
+    except KeyboardInterrupt:
+        print(f"\n  {RED}[!] Stopped.{R}")
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+
+
+if __name__ == "__main__":
+    main()
