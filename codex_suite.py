@@ -46,117 +46,109 @@ RAW_MAP = [
 MAP_W = max(len(r) for r in RAW_MAP)
 WORLD_MAP = [r.ljust(MAP_W) for r in RAW_MAP]
 
-# 12 real tools: (menu_name, badge, explanation_lines)
-TOOLS_LIST = [
-    (
+# Knowledge base: tool_key -> (display_name, category_badge, description)
+TOOLS_DB = {
+    "nmap": (
         "Nmap",
         "NETWORK SCANNER",
-        [
-            "Discovers active hosts and open ports across target networks.",
-            "Identifies running services, versions, and operating systems.",
-            "Use strictly on authorized targets and permitted test labs.",
-        ],
+        "Scans networks to find active hosts, open ports, running services, and OS versions for authorized security audits.",
     ),
-    (
+    "sqlmap": (
         "SQLMap",
         "SQL INJECTION AUDIT",
-        [
-            "Tests web application parameters for SQL injection weaknesses.",
-            "Helps security teams detect and patch database query flaws.",
-            "Only run against systems you own or have permission to test.",
-        ],
+        "Tests web parameters for SQL injection vulnerabilities and helps developers verify and patch database query flaws.",
     ),
-    (
+    "hydra": (
         "Hydra",
         "AUTH SECURITY AUDIT",
-        [
-            "Audits authentication endpoints against weak credential policies.",
-            "Supports protocols such as SSH, FTP, HTTP, and more.",
-            "Intended for authorized security testing and password hardening.",
-        ],
+        "Audits login services such as SSH, FTP, and HTTP against weak password policies in authorized environments.",
     ),
-    (
+    "nikto": (
         "Nikto",
         "WEB SERVER AUDIT",
-        [
-            "Scans web servers for outdated software, risky files, and headers.",
-            "Highlights server misconfigurations for defensive remediation.",
-            "Use only on permitted lab or authorized environments.",
-        ],
+        "Checks web servers for outdated software versions, risky files, and server misconfigurations during permitted audits.",
     ),
-    (
+    "gobuster": (
         "Gobuster",
-        "PATH & DNS FINDER",
-        [
-            "Enumerates hidden web directories, files, and DNS subdomains.",
-            "Helps map exposed endpoints during authorized assessments.",
-            "Do not probe targets without explicit authorization.",
-        ],
+        "DIR & DNS FINDER",
+        "Finds hidden web directories, files, and DNS subdomains during authorized reconnaissance and site auditing.",
     ),
-    (
+    "ffuf": (
+        "ffuf",
+        "WEB FUZZER",
+        "Fast web fuzzer used to discover hidden paths, parameters, and virtual hosts in authorized testing.",
+    ),
+    "sherlock": (
         "Sherlock",
         "PUBLIC OSINT TOOL",
-        [
-            "Checks public username presence across social platforms.",
-            "Supports open-source intelligence and brand monitoring.",
-            "Follow privacy rules and platform terms of service.",
-        ],
+        "Checks public username presence across social platforms for open-source research and brand monitoring.",
     ),
-    (
+    "whois": (
         "Whois",
         "DOMAIN & IP LOOKUP",
-        [
-            "Retrieves domain registration, nameserver, and ASN ownership info.",
-            "Useful for passive reconnaissance and infrastructure checks.",
-            "Use responsibly for lawful verification and research.",
-        ],
+        "Looks up domain registration records, nameservers, and network ownership details for passive verification.",
     ),
-    (
+    "netcat": (
         "Netcat",
         "TCP/UDP SOCKET TOOL",
-        [
-            "Reads and writes data across TCP and UDP network sockets.",
-            "Helpful for port connectivity checks and service banner testing.",
-            "Use only within authorized network boundaries.",
-        ],
+        "Reads and writes data over TCP and UDP connections for port checks, banner inspection, and network debugging.",
     ),
-    (
+    "tshark": (
         "Tshark",
         "PACKET ANALYZER",
-        [
-            "Captures and inspects live network traffic from the command line.",
-            "Assists in protocol troubleshooting and traffic analysis.",
-            "Capture packets only on networks you are authorized to monitor.",
-        ],
+        "Captures and analyzes live network traffic from the terminal to debug protocols and monitor permitted networks.",
     ),
-    (
-        "Aircrack",
+    "wireshark": (
+        "Wireshark",
+        "TRAFFIC INSPECTOR",
+        "Inspects network packets and protocols in detail to diagnose connectivity issues and analyze traffic.",
+    ),
+    "aircrack": (
+        "Aircrack-ng",
         "WIFI SECURITY AUDIT",
-        [
-            "Analyzes wireless captures and audits WPA/WPA2 security strength.",
-            "Helps verify strong wireless keys and defensive protection.",
-            "Test exclusively on your own wireless network.",
-        ],
+        "Audits wireless capture handshakes and WPA/WPA2 security strength strictly on your own WiFi network.",
     ),
-    (
+    "metasploit": (
         "Metasploit",
         "EXPLOIT RESEARCH",
-        [
-            "Validates security vulnerabilities inside controlled test labs.",
-            "Supports penetration testing workflows and patch verification.",
-            "Strictly for authorized security research and lab practice.",
-        ],
+        "Validates known vulnerabilities inside controlled test labs to support defensive patching and security research.",
     ),
-    (
+    "curl": (
         "Curl",
         "HTTP & API PROBE",
-        [
-            "Sends HTTP/HTTPS requests and inspects headers and responses.",
-            "Essential for API testing, web debugging, and uptime checks.",
-            "Follow ethical and lawful security practices at all times.",
-        ],
+        "Sends HTTP/HTTPS requests to inspect headers, status codes, and API responses while debugging web services.",
     ),
-]
+    "burpsuite": (
+        "Burp Suite",
+        "WEB PROXY AUDIT",
+        "Intercepts and inspects HTTP/HTTPS web traffic to analyze application security and request behavior.",
+    ),
+    "subfinder": (
+        "Subfinder",
+        "SUBDOMAIN DISCOVERY",
+        "Enumerates passive subdomains for a target domain to map attack surface in authorized assessments.",
+    ),
+    "amass": (
+        "Amass",
+        "ATTACK SURFACE MAP",
+        "Maps external network assets, DNS records, and subdomains for authorized reconnaissance and asset inventory.",
+    ),
+    "john": (
+        "John the Ripper",
+        "HASH AUDIT TOOL",
+        "Tests password hash strength to identify weak passwords and enforce stronger hashing and credential policies.",
+    ),
+    "hashcat": (
+        "Hashcat",
+        "PASSWORD HASH AUDIT",
+        "High-speed password hash auditing utility used to evaluate hash resilience on authorized data.",
+    ),
+    "binwalk": (
+        "Binwalk",
+        "FIRMWARE ANALYZER",
+        "Analyzes binary files and firmware images to inspect embedded structures, filesystems, and headers.",
+    ),
+}
 
 
 def wrap_words(text, width):
@@ -253,8 +245,8 @@ def render_round_earth(angle, cols):
     return rows
 
 
-def build_stylish_tools_box(cols):
-    """Exact-fit cut-corner box with 'Codex BD Tools Details' and 12 tools."""
+def build_guide_prompt_box(cols):
+    """Box with 'Codex BD Tools Details' title and custom instruction instead of tool lists."""
     inner_w = safe_inner_width(cols, desired=38)
     lm = " " * max(0, (cols - (inner_w + 4)) // 2)
 
@@ -270,39 +262,27 @@ def build_stylish_tools_box(cols):
         f"{GOLD}★{R} {GREEN}{B}{hdr_plain.center(inner_w - 4)}{R} {GOLD}★{R}"
     )
 
+    msg_1 = "Type any tool name and press"
+    msg_2 = "Enter to see what it does in"
+    msg_3 = "the detail box."
+
     out = [
         top_cut,
         row_box(hdr_col, f"* {hdr_plain.center(inner_w - 4)} *"),
         f"{lm}{PURPLE}╞{bar}╡{R}",
+        row_box(f"{WHITE}{B}{msg_1.center(inner_w)}{R}", msg_1.center(inner_w)),
+        row_box(f"{NEON}{B}{msg_2.center(inner_w)}{R}", msg_2.center(inner_w)),
+        row_box(f"{YELLOW}{B}{msg_3.center(inner_w)}{R}", msg_3.center(inner_w)),
+        f"{lm}{PURPLE}╞{bar}╡{R}",
     ]
 
-    col_slot = max(7, (inner_w - 3) // 2)
-    name_w = max(4, col_slot - 5)
+    ex_plain = "Ex: nmap | sqlmap | hydra | curl"
+    ex_col = f"{CYAN}{ex_plain[:inner_w].center(inner_w)}{R}"
+    out.append(row_box(ex_col, ex_plain[:inner_w].center(inner_w)))
 
-    for r in range(6):
-        li = r
-        ri = r + 6
-        ln = f"{li + 1:02d}"
-        lt = TOOLS_LIST[li][0][:name_w]
-        rn = f"{ri + 1:02d}"
-        rt = TOOLS_LIST[ri][0][:name_w]
-
-        left_p = f"[{ln}] {lt:<{name_w}}"
-        right_p = f"[{rn}] {rt:<{name_w}}"
-        plain = f"{left_p}   {right_p}"
-        col = (
-            f"{YELLOW}[{ln}]{R} {WHITE}{B}{lt:<{name_w}}{R}   "
-            f"{YELLOW}[{rn}]{R} {NEON}{B}{rt:<{name_w}}{R}"
-        )
-        out.append(row_box(col, plain))
-
-    out.append(f"{lm}{PURPLE}╞{bar}╡{R}")
-    act_plain = "01-12 Role | clear | 00 Exit"
-    act_col = (
-        f"{GOLD}01-12{R} {WHITE}Role{R} {GRAY}|{R} "
-        f"{CYAN}clear{R} {GRAY}|{R} {RED}00{R} {WHITE}Exit{R}"
-    )
-    out.append(row_box(act_col, act_plain))
+    act_plain = "clear | exit"
+    act_col = f"{PURPLE}clear{R} {GRAY}|{R} {RED}exit{R}"
+    out.append(row_box(act_col.center(inner_w + 18), act_plain.center(inner_w)))
 
     foot_plain = "CodeX BD • Khokon Talukdar"
     foot_col = f"{GRAY}{foot_plain[:inner_w].center(inner_w)}{R}"
@@ -311,9 +291,23 @@ def build_stylish_tools_box(cols):
     return out
 
 
-def show_centered_animated_dialog(tool_idx, cols, lines):
-    """Exact horizontal + vertical centered dialog with clean borders & typing animation."""
-    name, badge, desc_lines = TOOLS_LIST[tool_idx]
+def lookup_tool_details(raw_query):
+    q = raw_query.strip().lower()
+    if q in TOOLS_DB:
+        return TOOLS_DB[q]
+    for k, val in TOOLS_DB.items():
+        if q in k or k in q:
+            return val
+    return (
+        raw_query.strip().upper(),
+        "SECURITY TOOL OVERVIEW",
+        f"{raw_query.strip()} is a command-line or security utility used in network, web, or system analysis. Always use only on authorized targets and permitted labs.",
+    )
+
+
+def show_centered_detail_dialog(query_name, cols, lines):
+    """Centered detail box showing what the entered tool does with smooth typing animation."""
+    name, badge, description = lookup_tool_details(query_name)
     inner_w = safe_inner_width(cols, desired=38)
     lm = " " * max(0, (cols - (inner_w + 4)) // 2)
 
@@ -322,16 +316,15 @@ def show_centered_animated_dialog(tool_idx, cols, lines):
         pad = max(0, inner_w - len(p))
         return f"{lm}{GREEN}║{R} {col_text}{' ' * pad} {GREEN}║{R}"
 
-    full_msg = " ".join(desc_lines)
-    wrapped_full = wrap_words(full_msg, max(16, inner_w - 2))
+    wrapped_full = wrap_words(description, max(16, inner_w - 2))
     total_chars = sum(len(x) for x in wrapped_full)
-    step_size = max(4, total_chars // 22)
+    step_size = max(4, total_chars // 24)
     steps = list(range(step_size, total_chars + 1, step_size)) + [total_chars]
 
     bar = "═" * (inner_w + 2)
-    top_title = f"#{tool_idx + 1:02d} {name.upper()}"[: max(6, inner_w - 6)]
+    top_title = f"TOOL: {name.upper()}"[: max(6, inner_w - 6)]
     eth_p = "ETHICAL & AUTHORIZED USE ONLY"[:inner_w]
-    bot_tag = "CODEX-BD INFO"[: max(6, inner_w - 6)]
+    bot_tag = "CODEX-BD DETAIL"[: max(6, inner_w - 6)]
 
     for pos in steps:
         rem = pos
@@ -377,7 +370,7 @@ def show_centered_animated_dialog(tool_idx, cols, lines):
             d_row(f"{RED}{B}{eth_p.center(inner_w)}{R}", eth_p.center(inner_w))
         )
         dialog_lines.append(f"{lm}{GREEN}{B}╚══[ {PURPLE}{bot_tag} {GREEN}]══╝{R}")
-        footer_hint = f"{lm}{YELLOW}[*] Press Enter to close...{R}"
+        footer_hint = f"{lm}{YELLOW}[*] Press Enter to return...{R}"
 
         top_pad = max(1, (lines - (len(dialog_lines) + 2)) // 2)
         sys.stdout.write("\033[3J\033[2J\033[H")
@@ -404,7 +397,7 @@ def render_dashboard(angle, typed_buffer="", full_clear=False):
         sys.stdout.write("\033[H")
 
     earth_rows = render_round_earth(angle, cols)
-    box_rows = build_stylish_tools_box(cols)
+    box_rows = build_guide_prompt_box(cols)
     content_block = earth_rows + [""] + box_rows
 
     usable_lines = max(20, lines - 5)
@@ -443,27 +436,24 @@ def main():
             if rlist:
                 ch = sys.stdin.read(1)
                 if ch in ("\n", "\r"):
-                    cmd = typed_buffer.strip().lower()
+                    cmd = typed_buffer.strip()
                     typed_buffer = ""
                     cols, lines = get_term_size()
+                    low_cmd = cmd.lower()
 
-                    if cmd in ["00", "exit", "quit"]:
+                    if low_cmd in ["00", "exit", "quit"]:
                         print(f"\n  {RED}[!] Exiting CodeX㉿BD Shell...{R}")
                         break
 
-                    elif cmd.isdigit() and 1 <= int(cmd) <= len(TOOLS_LIST):
-                        idx = int(cmd) - 1
-                        termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
-                        show_centered_animated_dialog(idx, cols, lines)
-                        input()
-                        tty.setcbreak(fd)
-                        last_size = os.get_terminal_size()
-                        render_dashboard(angle, "", full_clear=True)
-
-                    elif cmd == "clear":
+                    elif low_cmd == "clear":
                         render_dashboard(angle, "", full_clear=True)
 
                     elif cmd != "":
+                        termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+                        show_centered_detail_dialog(cmd, cols, lines)
+                        input()
+                        tty.setcbreak(fd)
+                        last_size = os.get_terminal_size()
                         render_dashboard(angle, "", full_clear=True)
 
                     else:
