@@ -5,4 +5,4 @@ An interactive Termux terminal guide featuring a rotating 3D globe and the **Cod
 ## One-Command Run in Termux
 
 ```bash
-pkg install -y git python && git clone [https://github.com/codexbd04/codexbd-tools-guide.git](https://github.com/codexbd04/codexbd-tools-guide.git) && cd codexbd-tools-guide && python codex_suite.py
+pkg install -y git python && git clone https://github.com/codexbd04/codexbd-tools-guide.git && cd codexbd-tools-guide && python codex_suite.py
