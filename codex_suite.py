@@ -1,6 +1,8 @@
 import math
 import os
 import select
+import shutil
+import subprocess
 import sys
 import termios
 import time
@@ -46,22 +48,381 @@ RAW_MAP = [
 MAP_W = max(len(r) for r in RAW_MAP)
 WORLD_MAP = [r.ljust(MAP_W) for r in RAW_MAP]
 
-# Knowledge base: tool_key -> (display_name, category_badge, description)
-TOOLS_DB = {
+# Comprehensive knowledge base: key -> (Display Name, Type Badge, Real Description)
+KNOWLEDGE_DB = {
+    # Shell & Core CLI Commands
+    "clear": (
+        "clear",
+        "SHELL COMMAND",
+        "Clears the visible terminal screen and resets the cursor view so you can work on a clean display.",
+    ),
+    "ls": (
+        "ls",
+        "SHELL COMMAND",
+        "Lists files and directories inside the current working directory, often with permissions, sizes, or hidden entries.",
+    ),
+    "cd": (
+        "cd",
+        "SHELL COMMAND",
+        "Changes the current working directory in the shell (for example, moving into a project folder or back with cd ..).",
+    ),
+    "pwd": (
+        "pwd",
+        "SHELL COMMAND",
+        "Prints the full path of the current working directory where your terminal session is located.",
+    ),
+    "cat": (
+        "cat",
+        "FILE COMMAND",
+        "Reads, displays, or concatenates the contents of text files directly in the terminal output.",
+    ),
+    "nano": (
+        "nano",
+        "TERMINAL EDITOR",
+        "A lightweight command-line text editor used in Termux and Linux to view or edit scripts, configs, and Markdown files.",
+    ),
+    "vim": (
+        "vim",
+        "TERMINAL EDITOR",
+        "A powerful modal terminal text editor widely used by developers and sysadmins for fast code and config editing.",
+    ),
+    "rm": (
+        "rm",
+        "FILE COMMAND",
+        "Removes files or directories from storage (use with caution, especially with -r or -f flags, as deletion is permanent).",
+    ),
+    "cp": (
+        "cp",
+        "FILE COMMAND",
+        "Copies files or directories from a source location to a destination path.",
+    ),
+    "mv": (
+        "mv",
+        "FILE COMMAND",
+        "Moves files or directories from one path to another, and is also used to rename files.",
+    ),
+    "mkdir": (
+        "mkdir",
+        "FILE COMMAND",
+        "Creates one or more new directories (folders) at the specified path.",
+    ),
+    "chmod": (
+        "chmod",
+        "PERMISSION COMMAND",
+        "Changes read, write, and execute permissions on files or scripts (such as making a script executable with chmod +x).",
+    ),
+    "ps": (
+        "ps",
+        "SYSTEM COMMAND",
+        "Displays a snapshot of currently running processes along with their PIDs and command names.",
+    ),
+    "top": (
+        "top",
+        "SYSTEM MONITOR",
+        "Shows a real-time interactive view of running processes, CPU usage, and memory consumption.",
+    ),
+    "kill": (
+        "kill",
+        "PROCESS COMMAND",
+        "Sends a termination or control signal to a running process using its Process ID (PID).",
+    ),
+    "grep": (
+        "grep",
+        "TEXT SEARCH TOOL",
+        "Searches text or log output for lines matching a specific word, string, or regular expression pattern.",
+    ),
+    "awk": (
+        "awk",
+        "TEXT PROCESSING",
+        "A pattern-scanning and text-processing language used to filter, format, and extract columns from structured text.",
+    ),
+    "sed": (
+        "sed",
+        "STREAM EDITOR",
+        "A stream editor used to search, find-and-replace, insert, or delete text in files or command pipelines.",
+    ),
+    "tar": (
+        "tar",
+        "ARCHIVE UTILITY",
+        "Creates and extracts archive files (such as .tar, .tar.gz, or .tgz) used for bundling code, backups, and releases.",
+    ),
+    "unzip": (
+        "unzip",
+        "ARCHIVE UTILITY",
+        "Extracts compressed .zip archive files into a directory.",
+    ),
+    "zip": (
+        "zip",
+        "ARCHIVE UTILITY",
+        "Compresses files and folders into a portable .zip archive.",
+    ),
+    "ssh": (
+        "ssh",
+        "REMOTE ACCESS TOOL",
+        "Secure Shell client used to connect to remote servers or devices over an encrypted network connection.",
+    ),
+    "ping": (
+        "ping",
+        "NETWORK UTILITY",
+        "Sends ICMP echo requests to a host or IP address to test reachability and measure round-trip response latency.",
+    ),
+    "traceroute": (
+        "traceroute",
+        "NETWORK UTILITY",
+        "Traces the network hops/routers packets pass through on the way from your device to a destination host.",
+    ),
+    "ifconfig": (
+        "ifconfig",
+        "NETWORK COMMAND",
+        "Displays or configures network interface details such as IP addresses and interface status.",
+    ),
+    "ip": (
+        "ip",
+        "NETWORK COMMAND",
+        "Modern Linux/Termux networking utility for viewing and managing IP addresses, routes, and network interfaces.",
+    ),
+    "wget": (
+        "wget",
+        "DOWNLOAD UTILITY",
+        "Downloads files, archives, or web resources from HTTP, HTTPS, or FTP URLs directly in the terminal.",
+    ),
+
+    # Package Managers & Runtimes
+    "git": (
+        "git",
+        "VERSION CONTROL",
+        "Distributed version control system used to track code changes, manage branches, and clone or push GitHub repositories.",
+    ),
+    "pkg": (
+        "pkg",
+        "TERMUX PKG MANAGER",
+        "Termux's high-level package wrapper around apt for installing, updating, and removing packages cleanly.",
+    ),
+    "apt": (
+        "apt",
+        "PACKAGE MANAGER",
+        "Advanced Package Tool used to update package lists and install or upgrade system packages.",
+    ),
+    "pip": (
+        "pip",
+        "PYTHON PKG MANAGER",
+        "Package installer for Python used to install, upgrade, and manage third-party Python libraries and dependencies.",
+    ),
+    "python": (
+        "python",
+        "RUNTIME / LANGUAGE",
+        "High-level programming language runtime used to build scripts, automation tools, CLI apps, web backends, and AI utilities.",
+    ),
+    "python3": (
+        "python3",
+        "RUNTIME / LANGUAGE",
+        "Command invoking Python 3 to execute scripts, modules, or virtual environments.",
+    ),
+    "nodejs": (
+        "Node.js",
+        "JS RUNTIME",
+        "JavaScript runtime built on Chrome's V8 engine for running JavaScript outside the browser, including CLI tools and servers.",
+    ),
+    "npm": (
+        "npm",
+        "NODE PKG MANAGER",
+        "Default package manager for Node.js used to install JavaScript packages and run project scripts.",
+    ),
+    "golang": (
+        "Go (Golang)",
+        "COMPILER / LANGUAGE",
+        "Compiled systems programming language known for fast execution, concurrency, and single-binary CLI security tools.",
+    ),
+    "rust": (
+        "Rust",
+        "COMPILER / LANGUAGE",
+        "Memory-safe compiled systems language used for high-performance tools and low-level software.",
+    ),
+    "php": (
+        "PHP",
+        "SCRIPTING LANGUAGE",
+        "Server-side scripting language commonly used for web applications and local/remote web testing.",
+    ),
+    "perl": (
+        "Perl",
+        "SCRIPTING LANGUAGE",
+        "General-purpose scripting language strong in text parsing, regular expressions, and legacy utilities.",
+    ),
+    "ruby": (
+        "Ruby",
+        "SCRIPTING LANGUAGE",
+        "Dynamic programming language used in web apps and security frameworks such as Metasploit.",
+    ),
+    "jq": (
+        "jq",
+        "JSON PROCESSOR",
+        "Lightweight command-line JSON processor for parsing, filtering, and formatting JSON API responses.",
+    ),
+    "tmux": (
+        "tmux",
+        "TERMINAL MULTIPLEXER",
+        "Terminal multiplexer that lets you keep sessions running in the background and split panes or windows.",
+    ),
+    "screen": (
+        "screen",
+        "TERMINAL MULTIPLEXER",
+        "Terminal session manager allowing persistent background sessions across disconnects.",
+    ),
+    "proot": (
+        "proot",
+        "USER-SPACE TOOL",
+        "Emulates chroot, bind mounts, and privilege behaviors in user space without requiring root access.",
+    ),
+    "termux-api": (
+        "Termux:API",
+        "ANDROID BRIDGE PKG",
+        "Connects Termux scripts with Android features like notifications, clipboard, battery info, and device sensors.",
+    ),
+
+    # Build & System Dependencies
+    "clang": (
+        "clang",
+        "C/C++ COMPILER",
+        "LLVM-based C and C++ compiler used to compile native code and build Python/system packages with C extensions.",
+    ),
+    "make": (
+        "make",
+        "BUILD DEPENDENCY",
+        "Build automation tool that reads Makefiles to compile binaries and build software from source.",
+    ),
+    "cmake": (
+        "cmake",
+        "BUILD SYSTEM",
+        "Cross-platform build configuration generator used when compiling C/C++ projects and native dependencies.",
+    ),
+    "openssl": (
+        "OpenSSL",
+        "CRYPTO LIBRARY/PKG",
+        "Toolkit and library providing SSL/TLS encryption protocols, certificates, and cryptographic primitives.",
+    ),
+    "libssl": (
+        "libssl",
+        "SSL/TLS DEPENDENCY",
+        "Shared SSL/TLS library required by network clients, servers, and security tools for encrypted connections.",
+    ),
+    "libffi": (
+        "libffi",
+        "FFI DEPENDENCY",
+        "Foreign Function Interface library allowing code in one language to call routines written in another language.",
+    ),
+    "libxml2": (
+        "libxml2",
+        "XML PARSER LIBRARY",
+        "C library for parsing and manipulating XML documents, often required as a build dependency for web/data tools.",
+    ),
+    "libxslt": (
+        "libxslt",
+        "XSLT LIBRARY",
+        "XSLT stylesheet processor library built on libxml2, commonly needed when installing XML-related packages.",
+    ),
+    "sqlite3": (
+        "SQLite3",
+        "EMBEDDED DATABASE",
+        "Lightweight serverless SQL database engine and CLI tool that stores structured data in a single local file.",
+    ),
+
+    # Python & Security / Network Libraries
+    "requests": (
+        "requests",
+        "PYTHON HTTP LIB",
+        "Popular Python library for sending HTTP/HTTPS requests, working with REST APIs, and fetching web responses cleanly.",
+    ),
+    "beautifulsoup4": (
+        "BeautifulSoup4",
+        "HTML PARSER LIB",
+        "Python library used to parse HTML and XML documents and extract links, tags, or structured page data.",
+    ),
+    "bs4": (
+        "bs4 (BeautifulSoup)",
+        "HTML PARSER LIB",
+        "Import name for BeautifulSoup4, used to parse and navigate HTML/XML markup in Python.",
+    ),
+    "scapy": (
+        "Scapy",
+        "PACKET CRAFTING LIB",
+        "Python library for crafting, sending, sniffing, and dissecting network packets across protocols.",
+    ),
+    "paramiko": (
+        "Paramiko",
+        "SSH PYTHON LIB",
+        "Python implementation of the SSHv2 protocol for secure remote connections, command execution, and SFTP.",
+    ),
+    "cryptography": (
+        "cryptography",
+        "CRYPTO PYTHON LIB",
+        "Python library providing modern cryptographic recipes, symmetric/asymmetric encryption, hashing, and X.509 handling.",
+    ),
+    "pycryptodome": (
+        "PyCryptodome",
+        "CRYPTO PYTHON LIB",
+        "Self-contained Python cryptographic library offering ciphers, hashes, MACs, and key generation primitives.",
+    ),
+    "rich": (
+        "Rich",
+        "TERMINAL UI LIB",
+        "Python library for rendering rich text, tables, progress bars, syntax highlighting, and styled terminal output.",
+    ),
+    "colorama": (
+        "Colorama",
+        "TERMINAL COLOR LIB",
+        "Python library for cross-platform ANSI color formatting in terminal text output.",
+    ),
+    "flask": (
+        "Flask",
+        "PYTHON WEB LIB",
+        "Lightweight Python web microframework used to build web apps, dashboards, and lightweight APIs.",
+    ),
+    "fastapi": (
+        "FastAPI",
+        "PYTHON API LIB",
+        "Modern, fast Python web framework for building APIs with automatic validation and interactive docs.",
+    ),
+    "aiohttp": (
+        "aiohttp",
+        "ASYNC HTTP LIB",
+        "Asynchronous HTTP client/server library for Python asyncio used for high-concurrency web requests.",
+    ),
+    "socket": (
+        "socket",
+        "STDLIB NETWORK MOD",
+        "Python standard library module for low-level TCP/UDP network sockets, port checks, and client/server connections.",
+    ),
+    "os": (
+        "os",
+        "STDLIB SYSTEM MOD",
+        "Python standard library module for interacting with the operating system, file paths, environment variables, and directories.",
+    ),
+    "sys": (
+        "sys",
+        "STDLIB RUNTIME MOD",
+        "Python standard library module providing access to interpreter variables, CLI arguments, stdin/stdout, and exit codes.",
+    ),
+    "subprocess": (
+        "subprocess",
+        "STDLIB PROCESS MOD",
+        "Python standard library module for spawning new processes, running external commands, and capturing their output.",
+    ),
+
+    # Security, Recon, Web, Forensics & Crypto Tools
     "nmap": (
         "Nmap",
         "NETWORK SCANNER",
-        "Scans networks to find active hosts, open ports, running services, and OS versions for authorized security audits.",
+        "Scans networks to discover active hosts, open ports, running services, and OS versions for authorized security audits.",
     ),
     "sqlmap": (
         "SQLMap",
         "SQL INJECTION AUDIT",
-        "Tests web parameters for SQL injection vulnerabilities and helps developers verify and patch database query flaws.",
+        "Tests web parameters for SQL injection flaws and helps verify and patch database query vulnerabilities on permitted targets.",
     ),
     "hydra": (
         "Hydra",
         "AUTH SECURITY AUDIT",
-        "Audits login services such as SSH, FTP, and HTTP against weak password policies in authorized environments.",
+        "Audits login services (such as SSH, FTP, HTTP, and others) against weak password policies in authorized environments.",
     ),
     "nikto": (
         "Nikto",
@@ -71,12 +432,17 @@ TOOLS_DB = {
     "gobuster": (
         "Gobuster",
         "DIR & DNS FINDER",
-        "Finds hidden web directories, files, and DNS subdomains during authorized reconnaissance and site auditing.",
+        "Enumerates hidden web directories, files, and DNS subdomains during authorized reconnaissance and site auditing.",
+    ),
+    "dirsearch": (
+        "dirsearch",
+        "WEB PATH SCANNER",
+        "Command-line tool that discovers hidden web paths, files, and directories on authorized web targets.",
     ),
     "ffuf": (
         "ffuf",
         "WEB FUZZER",
-        "Fast web fuzzer used to discover hidden paths, parameters, and virtual hosts in authorized testing.",
+        "Fast web fuzzer used to discover hidden paths, parameters, and virtual hosts in authorized security testing.",
     ),
     "sherlock": (
         "Sherlock",
@@ -88,10 +454,25 @@ TOOLS_DB = {
         "DOMAIN & IP LOOKUP",
         "Looks up domain registration records, nameservers, and network ownership details for passive verification.",
     ),
+    "dig": (
+        "dig",
+        "DNS LOOKUP TOOL",
+        "Queries DNS name servers to inspect A, AAAA, MX, NS, TXT, and CNAME records for a domain.",
+    ),
+    "nslookup": (
+        "nslookup",
+        "DNS QUERY TOOL",
+        "Interactive or command-line utility for querying DNS records and resolving domain names to IP addresses.",
+    ),
     "netcat": (
         "Netcat",
         "TCP/UDP SOCKET TOOL",
-        "Reads and writes data over TCP and UDP connections for port checks, banner inspection, and network debugging.",
+        "Reads and writes data across TCP and UDP connections for port checks, banner inspection, and network debugging.",
+    ),
+    "nc": (
+        "nc (Netcat)",
+        "TCP/UDP SOCKET TOOL",
+        "Short command name for Netcat, used for TCP/UDP socket testing, port probes, and network debugging.",
     ),
     "tshark": (
         "Tshark",
@@ -101,12 +482,22 @@ TOOLS_DB = {
     "wireshark": (
         "Wireshark",
         "TRAFFIC INSPECTOR",
-        "Inspects network packets and protocols in detail to diagnose connectivity issues and analyze traffic.",
+        "Inspects network packets and protocols in detail to diagnose connectivity issues and analyze network traffic.",
+    ),
+    "tcpdump": (
+        "tcpdump",
+        "PACKET SNIFFER",
+        "Command-line packet analyzer for capturing and filtering network traffic on permitted interfaces.",
     ),
     "aircrack": (
         "Aircrack-ng",
         "WIFI SECURITY AUDIT",
         "Audits wireless capture handshakes and WPA/WPA2 security strength strictly on your own WiFi network.",
+    ),
+    "aircrack-ng": (
+        "Aircrack-ng",
+        "WIFI SECURITY AUDIT",
+        "Suite of wireless auditing utilities for capturing packets and testing WPA/WPA2 security on your own network.",
     ),
     "metasploit": (
         "Metasploit",
@@ -141,12 +532,27 @@ TOOLS_DB = {
     "hashcat": (
         "Hashcat",
         "PASSWORD HASH AUDIT",
-        "High-speed password hash auditing utility used to evaluate hash resilience on authorized data.",
+        "Password hash auditing utility used to evaluate hash resilience on authorized data.",
     ),
     "binwalk": (
         "Binwalk",
         "FIRMWARE ANALYZER",
         "Analyzes binary files and firmware images to inspect embedded structures, filesystems, and headers.",
+    ),
+    "exiftool": (
+        "ExifTool",
+        "METADATA TOOL",
+        "Reads, writes, and edits metadata embedded inside images, documents, audio, and media files.",
+    ),
+    "steghide": (
+        "Steghide",
+        "STEGANOGRAPHY TOOL",
+        "Embeds and extracts hidden data within supported image or audio cover files for authorized media testing.",
+    ),
+    "apktool": (
+        "Apktool",
+        "ANDROID APK TOOL",
+        "Decodes and rebuilds Android APK resources and smali code for app analysis, localization, and debugging.",
     ),
 }
 
@@ -246,7 +652,7 @@ def render_round_earth(angle, cols):
 
 
 def build_guide_prompt_box(cols):
-    """Box with 'Codex BD Tools Details' title and custom instruction instead of tool lists."""
+    """Box with 'Codex BD Tools Details' title and custom instruction."""
     inner_w = safe_inner_width(cols, desired=38)
     lm = " " * max(0, (cols - (inner_w + 4)) // 2)
 
@@ -262,9 +668,9 @@ def build_guide_prompt_box(cols):
         f"{GOLD}★{R} {GREEN}{B}{hdr_plain.center(inner_w - 4)}{R} {GOLD}★{R}"
     )
 
-    msg_1 = "Type any tool name and press"
-    msg_2 = "Enter to see what it does in"
-    msg_3 = "the detail box."
+    msg_1 = "Type any tool, pkg, dep or lib"
+    msg_2 = "name and press Enter to see"
+    msg_3 = "what it does in the detail box."
 
     out = [
         top_cut,
@@ -276,7 +682,7 @@ def build_guide_prompt_box(cols):
         f"{lm}{PURPLE}╞{bar}╡{R}",
     ]
 
-    ex_plain = "Ex: nmap | sqlmap | hydra | curl"
+    ex_plain = "Ex: clear | nmap | pip | requests"
     ex_col = f"{CYAN}{ex_plain[:inner_w].center(inner_w)}{R}"
     out.append(row_box(ex_col, ex_plain[:inner_w].center(inner_w)))
 
@@ -291,23 +697,73 @@ def build_guide_prompt_box(cols):
     return out
 
 
-def lookup_tool_details(raw_query):
-    q = raw_query.strip().lower()
-    if q in TOOLS_DB:
-        return TOOLS_DB[q]
-    for k, val in TOOLS_DB.items():
-        if q in k or k in q:
+def probe_installed_help(token):
+    """If a command exists on PATH, try reading a short 1-line summary safely."""
+    exe = shutil.which(token)
+    if not exe:
+        return None
+    for flag in ["--version", "-V", "-v", "--help", "-h"]:
+        try:
+            proc = subprocess.run(
+                [exe, flag],
+                capture_output=True,
+                text=True,
+                timeout=1.2,
+            )
+            combined = (proc.stdout or proc.stderr or "").strip().splitlines()
+            for ln in combined:
+                clean = " ".join(ln.split())
+                if clean and len(clean) >= 6:
+                    return clean[:120]
+        except Exception:
+            continue
+    return None
+
+
+def lookup_real_info(raw_query):
+    """Returns real info for tools, commands, packages, dependencies, and libraries."""
+    token = raw_query.strip().split()[0].lower()
+    if token in KNOWLEDGE_DB:
+        return KNOWLEDGE_DB[token]
+
+    # Partial match for known entries
+    for k, val in KNOWLEDGE_DB.items():
+        if len(token) >= 3 and (token == k or token in k):
             return val
+
+    # Dependency / library heuristics
+    if token.startswith("lib") or token.endswith("-dev") or token.endswith("dev"):
+        return (
+            raw_query.strip(),
+            "SYSTEM DEPENDENCY",
+            f"{raw_query.strip()} is a native system/development dependency providing headers or shared libraries needed to compile or run dependent software.",
+        )
+    if token.startswith("py-") or token.startswith("python-"):
+        return (
+            raw_query.strip(),
+            "PYTHON LIBRARY / PKG",
+            f"{raw_query.strip()} is a Python package/library providing reusable functions, modules, or integrations for Python applications.",
+        )
+
+    # Check if installed in Termux/Linux
+    help_line = probe_installed_help(token)
+    if help_line:
+        return (
+            raw_query.strip(),
+            "INSTALLED CLI / TOOL",
+            f"Installed executable ({token}): {help_line}",
+        )
+
     return (
-        raw_query.strip().upper(),
-        "SECURITY TOOL OVERVIEW",
-        f"{raw_query.strip()} is a command-line or security utility used in network, web, or system analysis. Always use only on authorized targets and permitted labs.",
+        raw_query.strip(),
+        "TOOL / PKG / LIB INFO",
+        f"{raw_query.strip()} is a software tool, package, dependency, or library used in development, system administration, or security workflows. Always use responsibly on authorized systems.",
     )
 
 
 def show_centered_detail_dialog(query_name, cols, lines):
-    """Centered detail box showing what the entered tool does with smooth typing animation."""
-    name, badge, description = lookup_tool_details(query_name)
+    """Centered detail box showing real info with smooth typing animation."""
+    name, badge, description = lookup_real_info(query_name)
     inner_w = safe_inner_width(cols, desired=38)
     lm = " " * max(0, (cols - (inner_w + 4)) // 2)
 
@@ -322,7 +778,7 @@ def show_centered_detail_dialog(query_name, cols, lines):
     steps = list(range(step_size, total_chars + 1, step_size)) + [total_chars]
 
     bar = "═" * (inner_w + 2)
-    top_title = f"TOOL: {name.upper()}"[: max(6, inner_w - 6)]
+    top_title = f"INFO: {name.upper()}"[: max(6, inner_w - 6)]
     eth_p = "ETHICAL & AUTHORIZED USE ONLY"[:inner_w]
     bot_tag = "CODEX-BD DETAIL"[: max(6, inner_w - 6)]
 
